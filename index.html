@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>IA Background & Video Toolkit</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;color-scheme:dark}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#071129 0%,#031023 100%);color:#e6eef6}
+    header{padding:18px 22px;border-bottom:1px solid rgba(255,255,255,0.03);display:flex;align-items:center;gap:16px}
+    h1{font-size:18px;margin:0}
+    .container{display:grid;grid-template-columns:320px 1fr 360px;gap:18px;padding:18px}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(0,0,0,0.04));padding:14px;border-radius:10px;box-shadow:0 6px 20px rgba(2,6,23,0.6)}
+    .tools-list a{display:block;padding:10px;border-radius:8px;margin-bottom:8px;background:rgba(255,255,255,0.02);text-decoration:none;color:inherit}
+    .uploader{border:2px dashed rgba(255,255,255,0.03);padding:12px;border-radius:8px;text-align:center}
+    .preview{background:#071426;border-radius:8px;padding:8px;min-height:380px;display:flex;align-items:center;justify-content:center}
+    canvas, img, video{max-width:100%;border-radius:6px}
+    label.row{display:flex;gap:8px;align-items:center;margin-top:8px}
+    input[type=range]{width:100%}
+    .controls{display:flex;flex-direction:column;gap:10px}
+    button{background:var(--accent);border:none;color:#042023;padding:8px 10px;border-radius:8px;cursor:pointer}
+    .small{font-size:13px;color:var(--muted)}
+    footer{padding:10px 18px;color:var(--muted);font-size:13px}
+    .link-btn{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px;border-radius:6px;color:var(--muted);text-decoration:none;display:inline-block}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>IA Background & Video Toolkit</h1>
+    <div class="small">Abra as IAs externas, ou use o editor local (chroma-key simples + export).</div>
+  </header>
+  <main class="container">
+    <!-- Left: Lista de IAs -->
+    <aside class="card">
+      <h3>Ferramentas externas (abrir em nova aba)</h3>
+      <p class="small">Links para IAs que removem/trocam fundo e geram vídeos. Teste cada uma.</p>
+      <div class="tools-list" id="toolsList">
+        <!-- preenchido por JS -->
+      </div>
+      <hr style="margin:12px 0;border-color:rgba(255,255,255,0.03)" />
+      <h4>Ajuda rápida</h4>
+      <ul class="small">
+        <li>Carregue imagem ou vídeo no centro.</li>
+        <li>Escolha cor-chave e tolerância (para vídeos/imagens com fundo uniforme).</li>
+        <li>Use "Escolher fundo" para adicionar outra imagem de fundo.</li>
+        <li>Exporte imagem (baixar PNG) ou grave o resultado em vídeo (WebM).</li>
+      </ul>
+    </aside><!-- Center: Uploader + Preview -->
+<section class="card">
+  <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+    <div class="uploader" style="flex:1">
+      <div class="small">Enviar imagem ou vídeo</div>
+      <input id="fileInput" type="file" accept="image/*,video/*" />
+      <div class="small" style="margin-top:8px">ou arraste aqui</div>
+    </div>
+    <div style="width:160px;text-align:right">
+      <button id="clearBtn">Limpar</button>
+    </div>
+  </div>
+
+  <div class="preview" id="previewArea">
+    <div class="small">Nenhuma mídia carregada</div>
+  </div>
+
+  <div style="display:flex;gap:10px;margin-top:12px;align-items:center">
+    <button id="downloadImageBtn">Baixar imagem (PNG)</button>
+    <button id="startRecBtn">Gravar vídeo (WebM)</button>
+    <button id="stopRecBtn" disabled>Parar gravação</button>
+    <a id="downloadVideoLink" style="display:none" class="link-btn">Baixar gravação</a>
+  </div>
+</section>
+
+<!-- Right: Controls -->
+<aside class="card">
+  <h3>Editor (Chroma Key)</h3>
+  <div class="controls">
+    <label class="row small">Cor-chave: <input id="keyColor" type="color" value="#00ff00" style="margin-left:8px" /></label>
+    <label class="row small">Tolerância: <input id="tolerance" type="range" min="0" max="200" value="60" /></label>
+    <label class="row small">Desfoque borda: <input id="feather" type="range" min="0" max="30" value="6" /></label>
+    <label class="row small">Modo de substituição: 
+      <select id="replaceMode" style="margin-left:8px">
+        <option value="color">Cor sólida</option>
+        <option value="image">Imagem de fundo</option>
+      </select>
+    </label>
+    <label class="row small" id="bgColorRow">Cor do fundo: <input id="bgColor" type="color" value="#071426" style="margin-left:8px" /></label>
+    <label class="row small" id="bgImageRow" style="display:none">Escolher imagem de fundo: <input id="bgImageInput" type="file" accept="image/*" style="margin-left:8px" /></label>
+    <div class="small">Preview: </div>
+    <canvas id="workCanvas" width="640" height="360" style="background:transparent;max-width:100%"></canvas>
+  </div>
+</aside>
+
+  </main>
+  <footer>
+    Arquivo gerado: sistema local de edição + links para IAs externas. Funciona offline no navegador. Se quiser que eu adicione mais IAs ou auto-upload via API, me diga quais APIs tem chave.
+  </footer>  <script>
+    // Lista de ferramentas externas - atualize/adicione conforme preferir
+    const tools = [
+      {name: 'Photiu (bg remover)', url: 'https://www.photiu.ai/'},
+      {name: 'Pixelcut (background remover)', url: 'https://www.pixelcut.ai/'},
+      {name: 'ImagineArt BG Remover', url: 'https://www.imagine.art/bg-remover'},
+      {name: 'Vider.ai (image->video)', url: 'https://vider.ai/'},
+      {name: 'Fotor (video & image)', url: 'https://www.fotor.com/'},
+      {name: 'Clipfly (video bg remover)', url: 'https://www.clipfly.ai/'},
+      {name: 'Remove.bg (imagem)', url: 'https://www.remove.bg/'},
+      {name: 'Vidnoz (text->video)', url: 'https://www.vidnoz.com/'},
+      {name: 'GizAI (video generator)', url: 'https://www.giz.ai/'},
+    ];
+
+    const toolsList = document.getElementById('toolsList');
+    tools.forEach(t => {
+      const a = document.createElement('a');
+      a.href = t.url; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = t.name;
+      toolsList.appendChild(a);
+    });
+
+    // Editor variables
+    const fileInput = document.getElementById('fileInput');
+    const previewArea = document.getElementById('previewArea');
+    const canvas = document.getElementById('workCanvas');
+    const ctx = canvas.getContext('2d');
+    const keyColorInput = document.getElementById('keyColor');
+    const toleranceInput = document.getElementById('tolerance');
+    const featherInput = document.getElementById('feather');
+    const replaceMode = document.getElementById('replaceMode');
+    const bgColor = document.getElementById('bgColor');
+    const bgImageInput = document.getElementById('bgImageInput');
+    const bgColorRow = document.getElementById('bgColorRow');
+    const bgImageRow = document.getElementById('bgImageRow');
+    const clearBtn = document.getElementById('clearBtn');
+    const downloadImageBtn = document.getElementById('downloadImageBtn');
+    const startRecBtn = document.getElementById('startRecBtn');
+    const stopRecBtn = document.getElementById('stopRecBtn');
+    const downloadVideoLink = document.getElementById('downloadVideoLink');
+
+    let mediaType = null; // 'image' or 'video'
+    let currentImage = new Image();
+    let currentVideo = null; // HTMLVideoElement
+    let bgImage = null;
+    let rafId = null;
+
+    function clearPreview(){
+      previewArea.innerHTML = '<div class="small">Nenhuma mídia carregada</div>';
+      mediaType = null;
+      currentImage = new Image();
+      if(currentVideo){ currentVideo.pause(); currentVideo.src=''; currentVideo=null; }
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+    }
+
+    clearBtn.addEventListener('click', clearPreview);
+
+    fileInput.addEventListener('change', async (e)=>{
+      const f = e.target.files[0];
+      if(!f) return;
+      const url = URL.createObjectURL(f);
+      if(f.type.startsWith('image/')){
+        mediaType = 'image';
+        currentImage = new Image();
+        currentImage.onload = () => {
+          fitCanvasToMedia(currentImage.width, currentImage.height);
+          drawFrame();
+        }
+        currentImage.src = url;
+        previewArea.innerHTML = '';
+        previewArea.appendChild(currentImage);
+      } else if(f.type.startsWith('video/')){
+        mediaType = 'video';
+        currentVideo = document.createElement('video');
+        currentVideo.controls = true;
+        currentVideo.muted = true;
+        currentVideo.loop = true;
+        currentVideo.src = url;
+        currentVideo.onloadeddata = ()=>{
+          fitCanvasToMedia(currentVideo.videoWidth, currentVideo.videoHeight);
+          currentVideo.play();
+          startVideoLoop();
+        }
+        previewArea.innerHTML = '';
+        previewArea.appendChild(currentVideo);
+      } else {
+        alert('Formato não suportado');
+      }
+    });
+
+    function fitCanvasToMedia(w,h){
+      const maxW = 960; const maxH = 540;
+      let ratio = Math.min(maxW/w, maxH/h, 1);
+      canvas.width = Math.round(w * ratio);
+      canvas.height = Math.round(h * ratio);
+    }
+
+    function hexToRgb(hex){
+      hex = hex.replace('#','');
+      const bigint = parseInt(hex,16);
+      return {r:(bigint>>16)&255,g:(bigint>>8)&255,b:bigint&255};
+    }
+
+    function colorDistance(a,b){
+      const dr=a.r-b.r, dg=a.g-b.g, db=a.b-b.b;
+      return Math.sqrt(dr*dr+dg*dg+db*db);
+    }
+
+    function drawFrame(){
+      if(mediaType==='image'){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        // draw background first
+        if(replaceMode.value==='image' && bgImage){ ctx.drawImage(bgImage,0,0,canvas.width,canvas.height); }
+        else { ctx.fillStyle = bgColor.value; ctx.fillRect(0,0,canvas.width,canvas.height); }
+        // draw processed image
+        const w = canvas.width, h = canvas.height;
+        // draw original into temp
+        const tmp = document.createElement('canvas'); tmp.width=w; tmp.height=h; const tctx=tmp.getContext('2d');
+        tctx.drawImage(currentImage,0,0,w,h);
+        const imgd = tctx.getImageData(0,0,w,h);
+        const data = imgd.data;
+        const key = hexToRgb(keyColorInput.value);
+        const tol = parseFloat(toleranceInput.value);
+        const feather = parseFloat(featherInput.value);
+        for(let i=0;i<data.length;i+=4){
+          const px = {r:data[i],g:data[i+1],b:data[i+2]};
+          const dist = colorDistance(px,key);
+          if(dist < tol){
+            // make transparent / blend
+            const alpha = Math.min(1,Math.max(0,(dist/tol)));
+            data[i+3] = Math.round(255 * alpha);
+          }
+        }
+        tctx.putImageData(imgd,0,0);
+        ctx.drawImage(tmp,0,0);
+      } else if(mediaType==='video' && currentVideo){
+        const w=canvas.width,h=canvas.height;
+        // draw background
+        if(replaceMode.value==='image' && bgImage){ ctx.drawImage(bgImage,0,0,w,h); }
+        else { ctx.fillStyle = bgColor.value; ctx.fillRect(0,0,w,h); }
+        // draw video frame into temp
+        const tmp = document.createElement('canvas'); tmp.width=w; tmp.height=h; const tctx=tmp.getContext('2d');
+        tctx.drawImage(currentVideo,0,0,w,h);
+        const imgd = tctx.getImageData(0,0,w,h);
+        const data = imgd.data;
+        const key = hexToRgb(keyColorInput.value);
+        const tol = parseFloat(toleranceInput.value);
+        for(let i=0;i<data.length;i+=4){
+          const px = {r:data[i],g:data[i+1],b:data[i+2]};
+          const dist = colorDistance(px,key);
+          if(dist < tol){
+            const alpha = Math.min(1,Math.max(0,(dist/tol)));
+            data[i+3] = Math.round(255 * alpha);
+          }
+        }
+        tctx.putImageData(imgd,0,0);
+        ctx.drawImage(tmp,0,0);
+      }
+    }
+
+    function startVideoLoop(){
+      if(rafId) cancelAnimationFrame(rafId);
+      (function loop(){
+        drawFrame();
+        rafId = requestAnimationFrame(loop);
+      })();
+    }
+
+    // update when controls change
+    [keyColorInput,toleranceInput,featherInput,replaceMode,bgColor].forEach(el=>el.addEventListener('input',()=>{
+      if(mediaType==='image') drawFrame();
+    }));
+
+    replaceMode.addEventListener('change', ()=>{
+      if(replaceMode.value==='image'){ bgImageRow.style.display='block'; bgColorRow.style.display='none'; }
+      else { bgImageRow.style.display='none'; bgColorRow.style.display='block'; }
+      drawFrame();
+    });
+
+    bgImageInput.addEventListener('change', (e)=>{
+      const f = e.target.files[0]; if(!f) return;
+      const url = URL.createObjectURL(f);
+      bgImage = new Image();
+      bgImage.onload = ()=>{ drawFrame(); }
+      bgImage.src = url;
+    });
+
+    // Download image
+    downloadImageBtn.addEventListener('click', ()=>{
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a'); a.href = url; a.download = 'result.png'; a.click();
+    });
+
+    // Canvas recording to webm
+    let mediaRecorder = null; let recordedChunks = [];
+    startRecBtn.addEventListener('click', ()=>{
+      if(mediaRecorder && mediaRecorder.state==='recording') return;
+      const stream = canvas.captureStream(30);
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream, {mimeType:'video/webm;codecs=vp9'});
+      mediaRecorder.ondataavailable = e=>{ if(e.data.size>0) recordedChunks.push(e.data); };
+      mediaRecorder.onstop = ()=>{
+        const blob = new Blob(recordedChunks, {type:'video/webm'});
+        const url = URL.createObjectURL(blob);
+        downloadVideoLink.href = url; downloadVideoLink.download = 'recording.webm'; downloadVideoLink.style.display='inline-block';
+      };
+      mediaRecorder.start();
+      startRecBtn.disabled = true; stopRecBtn.disabled = false;
+    });
+    stopRecBtn.addEventListener('click', ()=>{
+      if(mediaRecorder) mediaRecorder.stop(); startRecBtn.disabled=false; stopRecBtn.disabled=true;
+    });
+
+    // drag & drop support
+    previewArea.addEventListener('dragover', (e)=>{ e.preventDefault(); previewArea.style.opacity=0.9; });
+    previewArea.addEventListener('dragleave', ()=>{ previewArea.style.opacity=1; });
+    previewArea.addEventListener('drop', (e)=>{
+      e.preventDefault(); previewArea.style.opacity=1;
+      const f = e.dataTransfer.files[0]; if(!f) return;
+      const dataTransfer = new DataTransfer(); dataTransfer.items.add(f); fileInput.files = dataTransfer.files;
+      const event = new Event('change'); fileInput.dispatchEvent(event);
+    });
+
+    // initialize blank
+    clearPreview();
+
+  </script></body>
+</html>
